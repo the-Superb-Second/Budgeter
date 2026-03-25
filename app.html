@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Live Budget Planner</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #f0f2f5;
+      display: flex;
+      justify-content: center;
+      padding: 40px 20px;
+    }
+    .container {
+      background: #fff;
+      padding: 30px 40px;
+      border-radius: 15px;
+      width: 100%;
+      max-width: 700px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+    }
+    h2 { text-align: center; margin-bottom: 20px; color: #333; }
+    label { display: block; font-weight: 600; margin-bottom: 5px; color: #555; }
+    select, input[type=number] {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      margin-bottom: 15px;
+      font-size: 16px;
+    }
+    .categories {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+    .results { margin-top: 20px; background: #f9f9f9; padding: 15px; border-radius: 10px; }
+    .warning { color: red; font-weight: bold; margin-bottom: 10px; }
+    #loader { display: none; text-align: center; margin-top: 20px; }
+    .spinner {
+      border: 6px solid #f3f3f3;
+      border-top: 6px solid #4CAF50;
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    canvas { margin-top: 20px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h2>Live Budget Planner</h2>
+
+
+  <label>Total Budget ($):</label>
+  <input type="number" id="budget" placeholder="Enter total budget">
+
+
+  <label>Money You Want Left Over ($):</label>
+  <input type="number" id="leftover" placeholder="Savings goal">
+
+
+  <h3>Set Priorities</h3>
+  <div class="categories" id="categories"></div>
+
+
+  <div class="warning" id="warning"></div>
+  <div class="results" id="results"></div>
+
+
+  <div id="loader">
+    <div class="spinner"></div>
+    <p>Calculating chart...</p>
+  </div>
+
+
+  <canvas id="budgetChart"></canvas>
+</div>
+
+
+<script>
+const categories = ["Housing","Extra","Taxes","Savings","Transport","Food"];
+const container = document.getElementById("categories");
+let chart;
+
+
+const priorityOptions = [
+  {value:1, label:"Lowest Priority (1)"},
+  {value:2, label:"2"},
+  {value:3, label:"3"},
+  {value:4, label:"4"},
+  {value:5, label:"Highest Priority (5)"}
+];
+
+
+// Create dropdowns
+categories.forEach(cat => {
+  const div = document.createElement("div");
+  div.className = "category";
+  let optionsHTML = priorityOptions.map(opt => `<option value="${opt.value}">${opt.label}</option>`).join("");
+  div.innerHTML = `<label>${cat}</label><select id="${cat}">${optionsHTML}</select>`;
+  container.appendChild(div);
+});
+
+
+// Random colors
+function getRandomColors(n) {
+  const colors = [];
+  for (let i=0; i<n; i++) {
+    const hue = Math.floor(Math.random() * 360);
+    colors.push(`hsl(${hue}, 70%, 50%)`);
+  }
+  return colors;
+}
+
+
+// Update budget
+function updateBudget() {
+  const warningDiv = document.getElementById("warning");
+  warningDiv.innerHTML = "";
+  const totalBudget = parseFloat(document.getElementById("budget").value);
+  const leftover = parseFloat(document.getElementById("leftover").value) || 0;
+
+
+  if (isNaN(totalBudget) || totalBudget <= 0) {
+    warningDiv.innerText = "Please enter a valid total budget.";
+    return;
+  }
+  if (leftover < 0 || leftover >= totalBudget) {
+    warningDiv.innerText = "Leftover must be between 0 and less than total budget.";
+    return;
+  }
+
+
+  const loader = document.getElementById("loader");
+  loader.style.display = "block";
+
+
+  setTimeout(() => {
+    let totalPriority = 0;
+    let priorities = {};
+    categories.forEach(cat => {
+      const val = Number(document.getElementById(cat).value) || 1;
+      priorities[cat] = val;
+      totalPriority += val;
+    });
+
+
+    const usableBudget = totalBudget - leftover;
+    let resultsHTML = "<h3>Allocation:</h3>";
+    let data = [];
+    let labels = [];
+
+
+    categories.forEach(cat => {
+      const share = priorities[cat] / totalPriority;
+      const amount = share * usableBudget;
+      resultsHTML += `<p>${cat}: $${amount.toFixed(2)}</p>`;
+      data.push(Number(amount.toFixed(2)));
+      labels.push(cat);
+    });
+
+
+    data.push(Number(leftover));
+    labels.push("Leftover");
+    resultsHTML += `<p><strong>Leftover: $${leftover.toFixed(2)}</strong></p>`;
+    document.getElementById("results").innerHTML = resultsHTML;
+
+
+    loader.style.display = "none";
+    renderChart(labels, data);
+  }, 100);
+}
+
+
+// Render chart
+function renderChart(labels, data) {
+  const ctx = document.getElementById("budgetChart").getContext("2d");
+  if (chart) chart.destroy();
+
+
+  chart = new Chart(ctx, {
+    type: 'doughnut',
+    plugins: [ChartDataLabels],
+    data: { labels, datasets: [{ data, backgroundColor: getRandomColors(labels.length) }] },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom' },
+        tooltip: {
+          callbacks: {
+            label: function(context) {
+              const value = context.raw;
+              const sum = context.dataset.data.reduce((a,b)=>a+b,0);
+              const percent = ((value/sum)*100).toFixed(1);
+              return `${context.label}: ${percent}% ($${value.toFixed(2)})`;
+            }
+          }
+        },
+        datalabels: {
+          display: true,
+          color: '#fff',
+          font: { weight: 'bold', size: 14 },
+          formatter: (value, ctx) => {
+            const sum = ctx.dataset.data.reduce((a,b)=>a+b,0);
+            const percentage = ((value / sum) * 100).toFixed(1) + '%';
+            return percentage + '\n$' + value.toFixed(2);
+          }
+        }
+      },
+      animation: { animateRotate: true, duration: 800 }
+    }
+  });
+}
+
+
+// Event listeners
+document.getElementById("budget").addEventListener("input", updateBudget);
+document.getElementById("leftover").addEventListener("input", updateBudget);
+categories.forEach(cat => document.getElementById(cat).addEventListener("change", updateBudget));
+
+
+// Initial
+updateBudget();
+</script>
+</body>
+</html>
+
+
